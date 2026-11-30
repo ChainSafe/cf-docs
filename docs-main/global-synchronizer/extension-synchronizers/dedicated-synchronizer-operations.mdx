@@ -108,13 +108,13 @@ The app does not prune the sequencer unless you tell it to. To turn pruning on, 
 sequencerPruningConfig:
   enabled: true
   pruningInterval: "1h"
-  retentionPeriod: "30d"
+  retentionPeriod: "45d"
 ```
 
 Every `pruningInterval`, the app prunes the sequencer's data that is older than `retentionPeriod`. Two things follow:
 
 - **Participants that fall behind are disabled.** Before it prunes, the app disables on the sequencer every participant that has not caught up to that point. So a participant that was offline for longer than `retentionPeriod` is disabled.
-- **The traffic report covers only the last `retentionPeriod`.** Pick a `retentionPeriod` that is longer than the time between two reports you read. If you also prune the sequencer by other means, keep at least as much.
+- **The traffic report covers only the last `retentionPeriod`.** Older intervals can no longer be read. Pick a `retentionPeriod` well above the time between two reports you read. For a report you read once a month, 30 days is too short: the start of the month is pruned by the time you read it. If you also prune the sequencer by other means, keep at least as much.
 
 After an [upgrade](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades), the app starts to prune the new sequencer once it has served for `retentionPeriod`.
 
