@@ -41,6 +41,7 @@ The sync operator app does not create the synchronizer. It serves the synchroniz
 - Create a namespace for the synchronizer, for example with `kubectl create ns dedicated-sync`. This page installs everything into it.
 - Provision a PostgreSQL instance for the synchronizer's nodes and the sync operator app, prepared as in [Preparing the target instance](/global-synchronizer/production-operations/validator-postgres-migration#preparing-the-target-instance): a `cnadmin` user with the `CREATEDB` privilege and an empty `cantonnet` database. The charts create the databases they need. Do not use the `splice-postgres` chart for it; that chart is deprecated.
 - Know the party that pays for the synchronizer's traffic, the paymaster. You send its party ID to the SVs when you [register the synchronizer](#register-the-synchronizer).
+- Have an OIDC provider that exposes a JWK Set document, as in a validator's [OIDC Provider Requirements](/global-synchronizer/deployment/validator-kubernetes#oidc-provider-requirements), and choose an audience for the sync operator app's API, for example `https://sync-operator.example.com/api`. The app only checks tokens, so it needs no client ID or secret of its own.
 - Export these for the commands below:
 
 ```bash
@@ -194,7 +195,12 @@ sequencerAddress: "dedicated-sync-0-sequencer"
 persistence:
   host: SYNC_POSTGRES_HOST
   secretName: dedicated-sync-pg-secret
+auth:
+  audience: "OIDC_AUTHORITY_SYNC_OPERATOR_AUDIENCE"
+  jwksUrl: "https://OIDC_AUTHORITY_URL/.well-known/jwks.json"
 ```
+
+Replace `OIDC_AUTHORITY_SYNC_OPERATOR_AUDIENCE` with the audience you chose for the app's API, and `OIDC_AUTHORITY_URL` with your OIDC provider's URL, so that `auth.jwksUrl` points to its JWK Set document. The chart requires both values. The app accepts a request to its API only with a token for that audience, signed with a key from that document.
 
 The app reaches the sequencer's Admin API on port 5009, the port the Splice charts use. Install the chart:
 
@@ -202,7 +208,7 @@ The app reaches the sequencer's Admin API on port 5009, the port the Splice char
 helm install sync-operator oci://ghcr.io/digital-asset/decentralized-canton-sync/helm/splice-sync-operator -n dedicated-sync --version ${CHART_VERSION} -f sync-operator-values.yaml --wait
 ```
 
-The app reports ready on `/api/syncoperator/readyz`, port 5016, once it has reached the sequencer and found the synchronizer on protocol version 37 or later, with onboarding restricted and traffic management on. From then on it:
+The app reports ready on `/api/syncoperator/readyz`, port 5016, once it has reached the sequencer and found the synchronizer on protocol version 37 or later, with onboarding restricted and traffic management on. That endpoint needs no token. From then on it:
 
 - keeps the base traffic at zero and confirmation responses free;
 - keeps the read versus write scaling factor at 4, the submission window for traffic limits at 2 minutes and the base event cost at 0;

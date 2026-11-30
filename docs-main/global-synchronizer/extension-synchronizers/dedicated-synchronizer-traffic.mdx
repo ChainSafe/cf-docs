@@ -80,6 +80,21 @@ The validator app applies the configured `url` to the participant's connection e
 - After the operator [upgrades the synchronizer](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades), your participant moves to the new sequencer by itself, but change `url` to the new URL the operator sends you, or the next restart points it back at the old one.
 - An entry holds one sequencer URL. On a synchronizer that runs several sequencers, it replaces a connection to several of them with a connection to one.
 
+If the operator [rolls the synchronizer forward](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades#roll-forward-after-a-failed-upgrade) after a failed upgrade, your participant does not move by itself. The operator sends you the new sequencer URL, the new serial and the protocol version. Set the new `url` and add a `roll-forward-lsu` block to the synchronizer's entry:
+
+```
+canton.validator-apps.validator_backend.domains.extra = [{
+  alias = "dedicated"
+  url = "https://sequencer-2.dedicated.example.com"
+  roll-forward-lsu {
+    new-physical-synchronizer-serial = 2
+    new-physical-synchronizer-protocol-version = "37"
+  }
+}]
+```
+
+The next time the validator app starts, it moves a participant that is still on an earlier serial to the new nodes. The block can stay in the configuration afterwards. The `splice-validator` chart's `extraDomains` has no value for the block, so set the entry through an `ADDITIONAL_CONFIG` environment variable and remove it from `extraDomains`.
+
 ## Pay for traffic
 
 The paymaster pays for the traffic that the synchronizer's participants have consumed, with CC it holds on the Global Synchronizer. The operator reads the consumption on its sequencer, as described in [Monitor traffic](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-operations#monitor-traffic). Nothing on the ledger checks the amount paid against the consumption.
