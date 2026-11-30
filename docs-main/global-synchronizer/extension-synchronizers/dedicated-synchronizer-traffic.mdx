@@ -47,7 +47,7 @@ Members have unlimited traffic, so these parameters set how much traffic a messa
 
 The operator admits only participants it has permissioned, and gives each of them unlimited traffic before it connects. A validator joins in this order:
 
-1. **Ask the operator for access.** Send your participant ID, which `participant.id.toProtoPrimitive` prints in your participant's [Canton console](/global-synchronizer/reference/canton-console-reference#participant-console). The operator admits your participant and sends you the URL of the synchronizer's sequencer.
+1. **Ask the operator for access.** Send your participant ID, which `participant.id.toProtoPrimitive` prints in your participant's [Canton console](/global-synchronizer/reference/canton-console-reference#participant-console). The operator admits your participant and sends you the URL of the synchronizer's sequencer, or of each of its sequencers if it runs several.
 2. **Connect.** Add the synchronizer to your validator's configuration. With the `splice-validator` Helm chart, add it to `extraDomains` and upgrade the release:
 
    ```yaml
@@ -65,6 +65,20 @@ The operator admits only participants it has permissioned, and gives each of the
    }]
    ```
 
+   For a synchronizer that runs several sequencers, list all of them under `urls` in place of `url`:
+
+   ```yaml
+   extraDomains:
+     - alias: "dedicated"
+       urls:
+         - "https://sequencer-a.dedicated.example.com"
+         - "https://sequencer-b.dedicated.example.com"
+         - "https://sequencer-c.dedicated.example.com"
+         - "https://sequencer-d.dedicated.example.com"
+   ```
+
+   The participant then connects to all of them, with the thresholds a validator uses for the Global Synchronizer's sequencers: with four sequencers, it accepts what two of them agree on.
+
    The validator app connects the participant to every synchronizer in this list as part of starting up, and does not start if one of them refuses the participant. Add the synchronizer only after the operator has admitted your participant.
 
 Your participant needs no traffic purchase and no CC for the dedicated synchronizer. Once connected, read its traffic there in its console:
@@ -75,12 +89,20 @@ participant.traffic_control.traffic_state(participant.synchronizers.id_of("dedic
 
 `extraTrafficPurchased` is your participant's limit, 9223372036854775807 for unlimited traffic, and `extraTrafficConsumed` is the traffic it has used.
 
-The validator app applies the configured `url` to the participant's connection each time it starts. Two consequences:
+The validator app applies the configured `url` or `urls` to the participant's connection each time it starts. After the operator [upgrades the synchronizer](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades), your participant moves to the new sequencers by itself, but change the entry to the new URLs the operator sends you, or the next restart points it back at the old ones.
 
-- After the operator [upgrades the synchronizer](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades), your participant moves to the new sequencer by itself, but change `url` to the new URL the operator sends you, or the next restart points it back at the old one.
-- An entry holds one sequencer URL. On a synchronizer that runs several sequencers, it replaces a connection to several of them with a connection to one.
+If the operator [rolls the synchronizer forward](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades#roll-forward-after-a-failed-upgrade) after a failed upgrade, your participant does not move by itself. The operator sends you the new sequencer URLs, the new serial and the protocol version. Set the new `url` or `urls` and add `rollForwardLsu` to the synchronizer's entry:
 
-If the operator [rolls the synchronizer forward](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades#roll-forward-after-a-failed-upgrade) after a failed upgrade, your participant does not move by itself. The operator sends you the new sequencer URL, the new serial and the protocol version. Set the new `url` and add a `roll-forward-lsu` block to the synchronizer's entry:
+```yaml
+extraDomains:
+  - alias: "dedicated"
+    url: "https://sequencer-2.dedicated.example.com"
+    rollForwardLsu:
+      newPhysicalSynchronizerSerial: 2
+      newPhysicalSynchronizerProtocolVersion: 37
+```
+
+In the validator app's configuration, the block is `roll-forward-lsu`:
 
 ```
 canton.validator-apps.validator_backend.domains.extra = [{
@@ -93,7 +115,7 @@ canton.validator-apps.validator_backend.domains.extra = [{
 }]
 ```
 
-The next time the validator app starts, it moves a participant that is still on an earlier serial to the new nodes. The block can stay in the configuration afterwards. The `splice-validator` chart's `extraDomains` has no value for the block, so set the entry through an `ADDITIONAL_CONFIG` environment variable and remove it from `extraDomains`.
+The next time the validator app starts, it moves a participant that is still on an earlier serial to the new nodes. The block can stay in the configuration afterwards.
 
 ## Pay for traffic
 

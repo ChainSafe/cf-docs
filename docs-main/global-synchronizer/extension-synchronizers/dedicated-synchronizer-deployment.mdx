@@ -303,4 +303,4 @@ With the charts:
   ```
 
 - Each sync operator app is its own `splice-sync-operator` release, next to its node's sequencer. The chart names its Deployment and Service `sync-operator-app` whatever the release name, so two apps cannot share a namespace. Set `sequencerAddress` to that node's sequencer, and give each app a `persistence.databaseName` of its own if the apps share a PostgreSQL.
-- Validators connect to every sequencer, as in [Connect to decentralized Sequencers](/global-synchronizer/extension-synchronizers/linking-validator-multi-sync#connect-to-decentralized-sequencers). An `extraDomains` entry holds one URL, so a validator that adds the synchronizer there ends up connected to one sequencer.
+- Validators connect to every sequencer. Send them the URL of each sequencer's public API, which they list under `urls` as described in [Join a dedicated synchronizer](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-traffic#join-a-dedicated-synchronizer).
