@@ -66,6 +66,7 @@ The operator upgrades its dedicated synchronizer with a [logical synchronizer up
 
 3. **Let it run.** At the topology freeze time, the app announces the upgrade and prepares the successor nodes from the current ones. At the upgrade time, participants connect to the successor, and the app moves the traffic state to it. It logs `Successfully transferred LSU traffic control state to successor sequencer` once the traffic state is across. If the app restarts after that, it logs `Successor sequencer has already been initialized with the LSU traffic control state` instead.
 4. **Clean up.** The app follows the successor by itself. Only after one of those log lines, set `sequencerAddress: "dedicated-sync-1-sequencer"` in `sync-operator-values.yaml` and upgrade the release without `sync-operator-lsu-values.yaml`. Before that, the successor has no traffic state yet, and it does not process transactions without one. If you remove the upgrade values but leave `sequencerAddress` on the old sequencer, the app does not start.
+   - Read the [traffic report](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-operations#read-the-traffic-report) up to the present before you remove the upgrade values. While they are set, the report covers the time before and after the upgrade. Afterwards it only covers the time after the upgrade.
    - Point `console.conf` at `dedicated-sync-1-sequencer` and `dedicated-sync-1-mediator`.
    - Send your members the new sequencer URL. A validator app reapplies the `url` or `urls` in `extraDomains` each time it starts.
    - Uninstall `dedicated-sync-0` once every member's participant has moved to the successor.
@@ -92,7 +93,7 @@ An upgrade fails if its upgrade time passes and the successor nodes do not take 
    ```
 
    Expose the new sequencer's public API under a new URL, such as `https://sequencer-2.dedicated.YOUR_HOSTNAME`. The failed successor nodes, `dedicated-sync-1`, are not used again and can be uninstalled.
-2. **Restart the sync operator app on the new nodes.** Create `sync-operator-roll-forward-values.yaml`:
+2. **Restart the sync operator app on the new nodes.** Read the [traffic report](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-operations#read-the-traffic-report) up to the failed upgrade's upgrade time first, because the new nodes do not have the earlier traffic history. Then create `sync-operator-roll-forward-values.yaml`:
 
    ```yaml
    # The app writes the old synchronizer's state here during the roll-forward.

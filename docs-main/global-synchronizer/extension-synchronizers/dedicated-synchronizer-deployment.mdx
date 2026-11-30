@@ -10,7 +10,7 @@ The operator of a dedicated synchronizer is the organization that runs it and gi
 The operator runs:
 
 - **The dedicated synchronizer's sequencer and mediator**, from the `splice-global-domain` chart that SVs use for their nodes.
-- **The sync operator app.** It sets the synchronizer's traffic parameters and its members' traffic limits through the sequencer's Admin API. It needs no validator and no connection to the Global Synchronizer.
+- **The sync operator app.** It sets the synchronizer's traffic parameters and its members' traffic limits through the sequencer's Admin API, and reports the traffic the participants use. It needs no validator and no connection to the Global Synchronizer.
 
 The paymaster is a party that holds Canton Coin on the Global Synchronizer. It can belong to the organization that runs the synchronizer or to another one.
 
@@ -200,7 +200,7 @@ auth:
   jwksUrl: "https://OIDC_AUTHORITY_URL/.well-known/jwks.json"
 ```
 
-Replace `OIDC_AUTHORITY_SYNC_OPERATOR_AUDIENCE` with the audience you chose for the app's API, and `OIDC_AUTHORITY_URL` with your OIDC provider's URL, so that `auth.jwksUrl` points to its JWK Set document. The chart requires both values. The app accepts a request to its API only with a token for that audience, signed with a key from that document.
+Replace `OIDC_AUTHORITY_SYNC_OPERATOR_AUDIENCE` with the audience you chose for the app's API, and `OIDC_AUTHORITY_URL` with your OIDC provider's URL, so that `auth.jwksUrl` points to its JWK Set document. The chart requires both values. The app serves the [traffic report](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-operations#read-the-traffic-report) on its API, and accepts a request only with a token for that audience, signed with a key from that document.
 
 The app reaches the sequencer's Admin API on port 5009, the port the Splice charts use. Install the chart:
 

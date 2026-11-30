@@ -119,7 +119,7 @@ The next time the validator app starts, it moves a participant that is still on 
 
 ## Pay for traffic
 
-The paymaster pays for the traffic that the synchronizer's participants have consumed, with CC it holds on the Global Synchronizer. The operator reads the consumption on its sequencer, as described in [Monitor traffic](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-operations#monitor-traffic). Nothing on the ledger checks the amount paid against the consumption.
+The paymaster pays for the traffic that the synchronizer's participants have consumed, with CC it holds on the Global Synchronizer. The operator reads the consumption from its sync operator app, as described in [Read the traffic report](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-operations#read-the-traffic-report), and passes it to the paymaster. Nothing on the ledger checks the amount paid against the consumption.
 
 A purchase is a transaction on the Global Synchronizer, so the paymaster needs no connection to the dedicated synchronizer. It is either a token standard transfer or a direct exercise of the purchase choice.
 

@@ -1,6 +1,6 @@
 ---
 title: "Dedicated Synchronizer Operations"
-description: "Admit validators and monitor traffic on a dedicated synchronizer"
+description: "Admit validators, read the traffic report and monitor traffic on a dedicated synchronizer"
 ---
 
 These are the day-to-day tasks of the operator of a dedicated synchronizer deployed as in [Dedicated Synchronizer Helm Deployment](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-deployment). For upgrades, see [Dedicated Synchronizer Upgrades](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades). If a member's traffic is not granted, see the [runbook](/global-synchronizer/troubleshooting-guide/runbooks#runbook-dedicated-synchronizer-traffic-not-granted).
@@ -35,6 +35,88 @@ sequencer.traffic_control.traffic_state_of_members(Seq(ParticipantId.tryFromProt
 ```
 
 `extraTrafficPurchased` is the participant's limit, 9223372036854775807 for unlimited traffic, and `extraTrafficConsumed` is the traffic it has used.
+
+## Read the traffic report
+
+The sync operator app reports the traffic charged to the synchronizer's participants for each 10-minute interval. The intervals start at XX:00, XX:10 and so on, in UTC. The paymaster [pays from this report](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-traffic#pay-for-traffic), so read it for the period you agreed on and pass it on. On a synchronizer with several nodes, every operator's app reports the same numbers.
+
+The report is on the app's API, on port 5016 of the `sync-operator-app` service, which you can reach with `kubectl port-forward -n dedicated-sync service/sync-operator-app 5016:5016`. A request needs a token from your OIDC provider for the audience you set in [Deploy the sync operator app](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-deployment#deploy-the-sync-operator-app). The start and the end of the requested range must be aligned to the intervals:
+
+```bash
+export SYNC_OPERATOR_URL=http://localhost:5016
+export TOKEN=...
+curl -sS -H "Authorization: Bearer $TOKEN" \
+  "$SYNC_OPERATOR_URL/api/syncoperator/v0/traffic-report?start_record_time=2026-11-01T00:00:00Z&end_record_time=2026-11-01T00:20:00Z"
+```
+
+The response lists the intervals with the traffic charged in each, in bytes:
+
+```json
+{
+  "intervals": [
+    {
+      "start_record_time": "2026-11-01T00:00:00Z",
+      "end_record_time": "2026-11-01T00:10:00Z",
+      "traffic_consumed": 51234
+    },
+    {
+      "start_record_time": "2026-11-01T00:10:00Z",
+      "end_record_time": "2026-11-01T00:20:00Z",
+      "traffic_consumed": 0
+    }
+  ]
+}
+```
+
+A response holds at most 100 intervals. When the range has more, the response also has `next_start_record_time`, which is where to continue. A 30-day month is 4,320 intervals, so 44 requests. Save this script as `traffic-report.sh` to read a whole range and get it as one JSON document. It needs `jq`, and curl 7.76 or later:
+
+```bash
+#!/usr/bin/env bash
+# Reads the traffic report for [START, END) page by page and prints it as one JSON document.
+set -euo pipefail
+next=$1
+pages=
+while [ -n "$next" ]; do
+  page=$(curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" \
+    "$SYNC_OPERATOR_URL/api/syncoperator/v0/traffic-report?start_record_time=$next&end_record_time=$2") ||
+    { echo "$page" >&2; exit 1; }
+  pages+=$page
+  next=$(jq -r '.next_start_record_time // empty' <<<"$page")
+done
+jq -s '{intervals: map(.intervals) | add}' <<<"$pages"
+```
+
+For example, for November 2026:
+
+```bash
+./traffic-report.sh 2026-11-01T00:00:00Z 2026-12-01T00:00:00Z > traffic-report.json
+```
+
+If one request fails, the script prints the app's error and writes nothing. The app refuses a range, and says which range to request instead, when:
+
+- an interval of the range is not over yet;
+- the sequencer no longer keeps the start of the range, which is the case for intervals older than the retention period once you [prune the sequencer](#prune-the-sequencer);
+- the range starts before the [upgrade](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades) to the sequencer the app runs on. That sequencer does not have the traffic history from before the upgrade.
+
+A participant that leaves the synchronizer during an interval is not counted in that interval.
+
+## Prune the sequencer
+
+The app does not prune the sequencer unless you tell it to. To turn pruning on, add this to `sync-operator-values.yaml` and upgrade the release:
+
+```yaml
+sequencerPruningConfig:
+  enabled: true
+  pruningInterval: "1h"
+  retentionPeriod: "30d"
+```
+
+Every `pruningInterval`, the app prunes the sequencer's data that is older than `retentionPeriod`. Two things follow:
+
+- **Participants that fall behind are disabled.** Before it prunes, the app disables on the sequencer every participant that has not caught up to that point. So a participant that was offline for longer than `retentionPeriod` is disabled.
+- **The traffic report covers only the last `retentionPeriod`.** Pick a `retentionPeriod` that is longer than the time between two reports you read. If you also prune the sequencer by other means, keep at least as much.
+
+After an [upgrade](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades), the app starts to prune the new sequencer once it has served for `retentionPeriod`.
 
 ## Monitor traffic
 
