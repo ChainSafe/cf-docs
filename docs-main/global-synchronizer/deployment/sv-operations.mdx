@@ -151,7 +151,7 @@ On a registered dedicated synchronizer, a paymaster pays for the synchronizer's 
 The following steps are required to register a dedicated synchronizer:
 
 1.  Receive from the synchronizer's operator its synchronizer ID and the paymaster's party ID, and agree among the SVs on its maximum app activity weight and maximum asset activity weight.
-2.  Start a governance vote. To do so, create a new vote request in the SV web UI under the `Governance` tab. Select the "Register Dedicated Synchronizer" name. Enter the synchronizer ID and the paymaster. Enter the two maximum activity weights: the highest weights that the paymaster's purchases may state. Each is at least 0, and the form prefills 1.0.
+2.  Start a governance vote. To do so, create a new vote request in the SV web UI under the `Governance` tab. Select the "Register Dedicated Synchronizer" name. Enter the synchronizer ID and the paymaster. Enter the two maximum activity weights: the highest weights with which the paymaster's purchases record app and asset activity, as described in [Activity weights](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-traffic#activity-weights). Each is at least 0, and the form prefills 1.0. A maximum above 1.0 lets the SVs compensate a paymaster that pays for only part of the synchronizer's traffic.
 3.  Wait for the vote request to get approved and executed. Once that happens, the paymaster can pay for the synchronizer's traffic.
 
 The form refuses a synchronizer ID that is already registered or that another open proposal registers. The ledger does not check this, so a second registration of the same ID would succeed and have to be offboarded.

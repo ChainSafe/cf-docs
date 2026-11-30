@@ -7,10 +7,10 @@ On a registered dedicated synchronizer, members do not buy traffic. The synchron
 
 ## How it works
 
-1. **Registration.** The Super Validators (SVs) register the dedicated synchronizer by a governance vote. The vote creates a `RegisteredSynchronizer` contract on the Global Synchronizer that binds the synchronizer ID to the paymaster's party and sets the highest activity weights its purchases may state.
+1. **Registration.** The Super Validators (SVs) register the dedicated synchronizer by a governance vote. The vote creates a `DedicatedSynchronizer` contract on the Global Synchronizer that binds the synchronizer ID to the paymaster's party and sets the highest activity weights for its purchases.
 2. **Unlimited traffic.** The operator's sync operator app gives every participant the operator has admitted, and the synchronizer's mediators, unlimited traffic on the dedicated synchronizer's sequencer.
 3. **Use.** Participants submit transactions on the dedicated synchronizer, and the sequencer records the traffic each of them consumes.
-4. **Payment.** The paymaster pays for the consumed traffic. The purchase is a Global Synchronizer transaction that burns CC like any other [traffic purchase](/global-synchronizer/deployment/synchronizer-traffic), with the registration attached. The `MemberTraffic` contract that records it names the synchronizer and no member.
+4. **Payment.** The paymaster pays for the consumed traffic. The purchase is a Global Synchronizer transaction that burns CC like any other [traffic purchase](/global-synchronizer/deployment/synchronizer-traffic), with the registration attached. The `MemberTraffic` contract that records it names the synchronizer and no member, and the purchase records [app and asset activity](#activity-weights) for the paymaster.
 
 ```mermaid
 sequenceDiagram
@@ -143,7 +143,7 @@ The paymaster buys traffic with a token standard (V1 or V2) CC transfer to the t
 
   The memo has no `member-id`, since the paymaster pays for the synchronizer as a whole.
 
-Scan's transfer factory adds the synchronizer's registration to the choice context of such a transfer. The transfer completes immediately and burns the full amount. The purchased traffic in bytes is rounded down:
+Scan's transfer factory adds the synchronizer's `DedicatedSynchronizer` contract to the choice context of such a transfer. The transfer completes immediately and burns the full amount. The purchased traffic in bytes is rounded down:
 
 ```text
 bytes = floor(CC amount × CC price × 1,000,000 / extraTrafficPrice)
@@ -158,26 +158,28 @@ The paymaster's own app or automation can exercise `AmuletRules_BuyMemberTraffic
 - `memberId`: empty.
 - `migrationId`: `0`.
 - `trafficAmount`: the traffic to pay for, in bytes.
-- `optDSyncTrafficPurchase`: the contract ID of the synchronizer's `RegisteredSynchronizer` contract as `registeredSynchronizerCid`, and the purchase's [activity weights](#activity-weights) as `optAppActivityWeight` and `optAssetActivityWeight`, which can both be left empty.
+- `optPaymasterTrafficPurchase`: the contract ID of the synchronizer's `DedicatedSynchronizer` contract as `dedicatedSynchronizerCid`, and the purchase's [activity weights](#activity-weights) as `optAppActivityWeight` and `optAssetActivityWeight`, which can both be left empty.
 
-The paymaster is an observer of the `RegisteredSynchronizer` contract, so it reads the contract from its own participant. The remaining arguments are those of any traffic purchase.
+The paymaster is an observer of the `DedicatedSynchronizer` contract, so it reads the contract from its own participant. The remaining arguments are those of any traffic purchase.
 
 ### Activity weights
 
-A purchase has an app activity weight and an asset activity weight. Each is at least 0 and at most the maximum that the SVs set in the registration, and defaults to that maximum when the purchase leaves it out. A purchase checks its weights against the registration and records no app or asset activity for the paymaster.
+A purchase records app activity and asset activity for the paymaster, in bytes: the purchased traffic times the purchase's app activity weight and its asset activity weight, each rounded down. Under CIP-0104, on which [Traffic-Based App Rewards](/global-synchronizer/splice-fundamentals/traffic-based-app-rewards) are based, this activity counts toward rewards in a round only if the paymaster is a featured app provider, for app activity, or a featured asset provider, for asset activity, when the round starts.
+
+Each weight is at least 0. A purchase that leaves a weight out gets the maximum that the SVs set in the registration, and a weight above that maximum counts as the maximum. A purchase whose weights are both 0 records no activity.
 
 ### Refused purchases
 
 A purchase fails, and burns no CC, if:
 
 - the sender or `provider` is not the registration's paymaster (error code: `splice.lfdecentralizedtrust.org/not-paymaster`),
-- the synchronizer is not registered, or a direct purchase leaves out the registration (error code: `splice.lfdecentralizedtrust.org/unknown-synchronizer`),
-- the registration is for another synchronizer than the purchase names (error code: `splice.lfdecentralizedtrust.org/registered-synchronizer-mismatch`),
-- the registration is for one of the Global Synchronizer's `requiredSynchronizers` (error code: `splice.lfdecentralizedtrust.org/registered-required-synchronizer`),
+- the synchronizer is not registered, or a direct purchase leaves out `optPaymasterTrafficPurchase` (error code: `splice.lfdecentralizedtrust.org/unknown-synchronizer`),
+- the `DedicatedSynchronizer` contract is for another synchronizer than the purchase names (error code: `splice.lfdecentralizedtrust.org/dedicated-synchronizer-mismatch`),
+- a direct purchase gives `optPaymasterTrafficPurchase` for one of the Global Synchronizer's `requiredSynchronizers` (error code: `splice.lfdecentralizedtrust.org/paymaster-purchase-for-decentralized-synchronizer`),
 - the purchase names a member (error code: `splice.lfdecentralizedtrust.org/invalid-member-id`),
 - the migration ID is not 0 (error code: `splice.lfdecentralizedtrust.org/invalid-migration-id`),
-- an activity weight is below 0 or above the registration's maximum (error code: `splice.lfdecentralizedtrust.org/invalid-activity-weight`),
-- a transfer's memo gives activity weights for a synchronizer that is not registered (error code: `splice.lfdecentralizedtrust.org/activity-weight-without-registration`), or
+- an activity weight is below 0 (error code: `splice.lfdecentralizedtrust.org/negative-activity-weight`),
+- a transfer's memo gives activity weights for one of the Global Synchronizer's `requiredSynchronizers` (error code: `splice.lfdecentralizedtrust.org/activity-weight-without-paymaster`), or
 - the purchased traffic is less than `minTopupAmount` (error code: `splice.lfdecentralizedtrust.org/insufficient-topup-amount`).
 
 After the SVs offboard the synchronizer, its registration is archived and every purchase for it fails.
