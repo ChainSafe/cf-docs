@@ -240,48 +240,113 @@ For fault tolerance, run the synchronizer on several sequencer and mediator node
 - The sequencer threshold goes from 1 to 2, so a traffic limit changes only once two sequencers have submitted the same value.
 - Each sequencer has its own sync operator app, with its own database.
 
-Bootstrap the four nodes from one console that reaches all of them, named `sequencer1` to `sequencer4` and `mediator1` to `mediator4`:
+The nodes can belong to different organizations, so no console reaches all of them. Each operator deploys its node with the chart settings below, and bootstraps from a console that reaches its own `sequencer` and `mediator`, with the `console.conf` from [Bootstrap the synchronizer](#bootstrap-the-synchronizer). Between the steps, the operators send each other files. The files hold public keys and signed topology transactions, and no secrets. The console reads and writes them in the directory it was started in.
+
+Number the nodes 1 to 4. Run the steps in one console session, because later steps use values from earlier ones, and set your node's number first:
 
 ```scala
-val bftSequencers = Seq(sequencer1, sequencer2, sequencer3, sequencer4)
-val bftMediators = Seq(mediator1, mediator2, mediator3, mediator4)
-val owners = bftSequencers.take(3)
-
-val synchronizerId = bootstrap.synchronizer(
-  synchronizerName = "dedicated",
-  sequencers = bftSequencers,
-  mediatorsToSequencers = bftMediators
-    .zip(bftSequencers)
-    .map { case (mediator, sequencer) =>
-      mediator -> (Seq(sequencer), PositiveInt.one, NonNegativeInt.zero)
-    }
-    .toMap,
-  synchronizerOwners = bftSequencers,
-  synchronizerThreshold = PositiveInt.tryCreate(3),
-  staticSynchronizerParameters = StaticSynchronizerParameters.defaults(ProtocolVersion.v37),
-  mediatorRequestAmplification = SubmissionRequestAmplification.NoAmplification,
-  mediatorThreshold = PositiveInt.tryCreate(2),
-  identityTransactions = None,
-).logical
-
-owners.foreach(owner =>
-  owner.topology.sequencers.propose(
-    synchronizerId,
-    threshold = PositiveInt.tryCreate(2),
-    active = bftSequencers.map(_.id),
-    signedBy = Some(owner.id.uid.namespace.fingerprint),
-    synchronize = None,
-  )
-)
-
-utils.retry_until_true {
-  bftSequencers.head.topology.sequencers
-    .list(store = Some(TopologyStoreId.Synchronizer(synchronizerId)))
-    .exists(_.item.threshold == PositiveInt.tryCreate(2))
-}
+val n = 1
 ```
 
-Then restrict onboarding and turn on traffic management with the `propose_update` call from [Bootstrap the synchronizer](#bootstrap-the-synchronizer): each of the three `owners` proposes it, signed by its own key and with `synchronize = None`.
+1. **Agree on the parameters.** One operator writes the static synchronizer parameters to a file and sends it to the others:
+
+   ```scala
+   StaticSynchronizerParameters.defaults(ProtocolVersion.v37).writeToFile("params.proto")
+   ```
+
+2. **Share the identities.** Every operator exports the identities of its sequencer and mediator, and sends both files to the others:
+
+   ```scala
+   val synchronizerParameters = StaticSynchronizerParameters.tryReadFromFile("params.proto")
+   sequencer.topology.transactions.export_identity_transactionsV2(s"sequencer-$n.proto", synchronizerParameters.protocolVersion)
+   mediator.topology.transactions.export_identity_transactionsV2(s"mediator-$n.proto", synchronizerParameters.protocolVersion)
+   ```
+
+3. **Sign the owners.** Once you have all eight identity files, sign the decentralized namespace that owns the synchronizer: the four sequencers, three of which must sign. Send `namespace-<n>.proto` to the others:
+
+   ```scala
+   val tempStore = sequencer.topology.stores.create_temporary_topology_store("dedicated-setup", synchronizerParameters.protocolVersion)
+   (1 to 4).foreach { i =>
+     sequencer.topology.transactions.import_topology_snapshot_fromV2(s"sequencer-$i.proto", tempStore)
+     sequencer.topology.transactions.import_topology_snapshot_fromV2(s"mediator-$i.proto", tempStore)
+   }
+   val members = sequencer.topology.owner_to_key_mappings.list(store = Some(tempStore)).map(_.item.member)
+   val sequencerIds = members.collect { case id: SequencerId => id }.sortBy(_.toProtoPrimitive)
+   val mediatorIds = members.collect { case id: MediatorId => id }.sortBy(_.toProtoPrimitive)
+   val namespaceDefinition = sequencer.topology.decentralized_namespaces.propose_new(
+     owners = sequencerIds.map(_.namespace).toSet,
+     threshold = PositiveInt.tryCreate(3),
+     store = tempStore,
+   )
+   namespaceDefinition.writeToFile(s"namespace-$n.proto")
+   ```
+
+4. **Sign the genesis topology.** Once you have the other three namespace files, sign the synchronizer's first topology state, with all four sequencers and mediators. Send `genesis-<n>.proto` to the others:
+
+   ```scala
+   (1 to 4).filter(_ != n).foreach { i =>
+     sequencer.topology.transactions.load_single_from_file(s"namespace-$i.proto", tempStore, ForceFlag.AlienMember)
+   }
+   val synchronizerId = SynchronizerId(UniqueIdentifier.tryCreate("dedicated", namespaceDefinition.mapping.namespace))
+   val physicalSynchronizerId = PhysicalSynchronizerId(synchronizerId, synchronizerParameters.serial, synchronizerParameters.protocolVersion)
+   sequencer.topology.synchronizer_bootstrap.download_genesis_topology(
+     physicalSynchronizerId,
+     synchronizerOwners = sequencerIds,
+     sequencers = sequencerIds,
+     mediators = mediatorIds,
+     outputFile = s"genesis-$n.proto",
+     store = tempStore,
+     mediatorThreshold = PositiveInt.tryCreate(2),
+   )
+   ```
+
+5. **Initialize your nodes.** Once you have the other three genesis files, initialize your sequencer and your mediator:
+
+   ```scala
+   (1 to 4).filter(_ != n).foreach { i =>
+     sequencer.topology.transactions.load_multiple_from_file(s"genesis-$i.proto", tempStore, ForceFlag.AlienMember)
+   }
+   val initialSnapshot = sequencer.topology.transactions.export_topology_snapshotV2(store = tempStore)
+   sequencer.setup.assign_from_genesis_stateV2(initialSnapshot, synchronizerParameters)
+   sequencer.topology.stores.drop_temporary_topology_store(tempStore)
+   mediator.setup.assign(physicalSynchronizerId, SequencerConnections.single(sequencer.sequencerConnection))
+   mediator.health.wait_for_initialized()
+   println(synchronizerId.toProtoPrimitive)
+   ```
+
+   The last line prints the synchronizer ID, which is the same for every operator. You send it to the SVs when you [register the synchronizer](#register-the-synchronizer).
+
+6. **Raise the sequencer threshold.** Wait until your sequencer orders with the other three:
+
+   ```scala
+   utils.retry_until_true {
+     sequencerIds.forall(sequencer.bft.get_ordering_topology().sequencerIds.contains)
+   }
+   ```
+
+   Then three of the four operators each propose a threshold of 2:
+
+   ```scala
+   sequencer.topology.sequencers.propose(
+     synchronizerId,
+     threshold = PositiveInt.tryCreate(2),
+     active = sequencerIds,
+     signedBy = Some(sequencer.id.uid.namespace.fingerprint),
+     synchronize = None,
+   )
+   ```
+
+   The change takes effect with the third signature. Wait for it:
+
+   ```scala
+   utils.retry_until_true {
+     sequencer.topology.sequencers
+       .list(store = Some(TopologyStoreId.Synchronizer(synchronizerId)))
+       .exists(_.item.threshold == PositiveInt.tryCreate(2))
+   }
+   ```
+
+7. **Restrict onboarding and turn on traffic management.** The same three operators each run the `propose_update` call from [Bootstrap the synchronizer](#bootstrap-the-synchronizer), with `synchronize = None` as a further argument, and then the `retry_until_true` check that follows it.
 
 With the charts:
 
