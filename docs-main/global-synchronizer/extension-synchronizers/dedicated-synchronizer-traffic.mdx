@@ -65,19 +65,20 @@ The operator admits only participants it has permissioned, and gives each of the
    }]
    ```
 
-   For a synchronizer that runs several sequencers, list all of them under `urls` in place of `url`:
+   For a synchronizer that runs several sequencers, list all of them under `sequencers.urls` in place of `url`:
 
    ```yaml
    extraDomains:
      - alias: "dedicated"
-       urls:
-         - "https://sequencer-a.dedicated.example.com"
-         - "https://sequencer-b.dedicated.example.com"
-         - "https://sequencer-c.dedicated.example.com"
-         - "https://sequencer-d.dedicated.example.com"
+       sequencers:
+         urls:
+           - "https://sequencer-a.dedicated.example.com"
+           - "https://sequencer-b.dedicated.example.com"
+           - "https://sequencer-c.dedicated.example.com"
+           - "https://sequencer-d.dedicated.example.com"
    ```
 
-   The participant then connects to all of them, with the thresholds a validator uses for the Global Synchronizer's sequencers: with four sequencers, it accepts what two of them agree on.
+   The participant then connects to all of them, with the thresholds a validator uses for the Global Synchronizer's sequencers: with four sequencers, it accepts what two of them agree on. To require a different number, set `threshold` next to `urls`. It cannot be higher than the number of URLs.
 
    The validator app connects the participant to every synchronizer in this list as part of starting up, and does not start if one of them refuses the participant. Add the synchronizer only after the operator has admitted your participant.
 
@@ -89,9 +90,9 @@ participant.traffic_control.traffic_state(participant.synchronizers.id_of("dedic
 
 `extraTrafficPurchased` is your participant's limit, 9223372036854775807 for unlimited traffic, and `extraTrafficConsumed` is the traffic it has used.
 
-The validator app applies the configured `url` or `urls` to the participant's connection each time it starts. After the operator [upgrades the synchronizer](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades), your participant moves to the new sequencers by itself, but change the entry to the new URLs the operator sends you, or the next restart points it back at the old ones.
+The validator app applies the configured `url` or `sequencers` to the participant's connection each time it starts. After the operator [upgrades the synchronizer](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades), your participant moves to the new sequencers by itself, but change the entry to the new URLs the operator sends you, or the next restart points it back at the old ones.
 
-If the operator [rolls the synchronizer forward](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades#roll-forward-after-a-failed-upgrade) after a failed upgrade, your participant does not move by itself. The operator sends you the new sequencer URLs, the new serial and the protocol version. Set the new `url` or `urls` and add `rollForwardLsu` to the synchronizer's entry:
+If the operator [rolls the synchronizer forward](/global-synchronizer/extension-synchronizers/dedicated-synchronizer-upgrades#roll-forward-after-a-failed-upgrade) after a failed upgrade, your participant does not move by itself. The operator sends you the new sequencer URLs, the new serial and the protocol version. Set the new `url` or `sequencers.urls` and add `rollForwardLsu` to the synchronizer's entry:
 
 ```yaml
 extraDomains:
