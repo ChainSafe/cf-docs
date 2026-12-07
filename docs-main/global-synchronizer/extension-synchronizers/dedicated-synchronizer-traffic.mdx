@@ -116,7 +116,7 @@ canton.validator-apps.validator_backend.domains.extra = [{
 }]
 ```
 
-The next time the validator app starts, it moves a participant that is still on an earlier serial to the new nodes. The block can stay in the configuration afterwards.
+The next time the validator app starts, it moves a participant that is still on an earlier serial to the new nodes. Remove the block once your participant has moved. The validator app does not start if the participant is on a later serial than the block's, which is the case after the synchronizer's next upgrade.
 
 ## Pay for traffic
 
